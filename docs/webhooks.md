@@ -227,7 +227,8 @@ User-Agent, country, referrer or device identifier — the same minimisation as 
   `ibi`, `afl`, `ifl`, `ofl`, `st`, `sd`, `si`) and nothing else of the visit's query string;
   campaign values are in `campaign`.
 - `parameterLink` holds what was read: `kind` (`path` or `firebase`), `routePath` and `payload`
-  (the values of your payload keys, as text).
+  (the values of your payload keys, as text), and `routePathSha256` and `payloadSha256`, which
+  are `null` unless your routes are secret (below).
 
 These values are the one exception to "nothing of the query string": they are what your app gets
 from `resolve` and your web page in its URL. Whoever writes such a URL chooses them, so treat them
@@ -248,8 +249,38 @@ is sent as `"url": "https://go.example.com/?link=https%3A%2F%2Fexample.com%2Fdoc
     "platform": "web",
     "occurredAt": "2026-11-28T09:12:44.031Z",
     "outcome": "fallback_visit",
-    "parameterLink": { "kind": "path", "routePath": "/product/42", "payload": { "id": "7" } },
+    "parameterLink": {
+      "kind": "path",
+      "routePath": "/product/42",
+      "payload": { "id": "7" },
+      "routePathSha256": null,
+      "payloadSha256": null
+    },
     "campaign": { "source": "mail" }
+  }
+}
+```
+
+**Secret routes** (decision 0050, added 2026-11-30). When the
+route or a payload value carries a secret — a gallery's access token in `/g/<token>`, say —
+switch on "Routes and payload values are secret" (`parameterLinks.secretRoutes`). Events then
+name these links by hashes only: `url` is `null`, `routePath` and `payload` are `null`, and
+`routePathSha256` and `payloadSha256` hold the SHA-256 of the route (exactly as `resolve` returns
+it, percent-encoded) and of each payload value, of their UTF-8 bytes, in lowercase hex. Strybok
+keeps each delivery's body for 30 days; with secret routes it holds no route or payload value,
+only their hashes. To find the link, hash your own: `sha256("/g/" + token)`. A hash protects only values that
+cannot be guessed, such as random tokens; your app and your web page still get the route and the
+payload. With `id` as a payload key, a visit of `https://go.example.com/g/Zq3x_9-AbC?id=7` is
+sent with `"url": null` and:
+
+```json
+{
+  "parameterLink": {
+    "kind": "path",
+    "routePath": null,
+    "payload": null,
+    "routePathSha256": "5552b19287bd6ebe27ecd78dd4544d9e9ed2e509378d6ce6d383fb1c4fc9743b",
+    "payloadSha256": { "id": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451" }
   }
 }
 ```
@@ -283,8 +314,8 @@ platform. An app open the SDK reports twice with the same event id is one event 
 link (decision 0045, added 2026-11-30, not
 deployed): then the event names the link as its `link.clicked` does — `linkId` the hidden link of
 the kind, `slug` `null`, `url` the link with only its route and the payload keys that were read —
-and `parameterLink` holds the `kind`, `routePath` and `payload` the app got. Your app's own report
-of such a link still sends nothing.
+and `parameterLink` holds the `kind`, `routePath` and `payload` the app got — with secret routes,
+`url` `null` and the hashes instead. Your app's own report of such a link still sends nothing.
 
 ```json
 {

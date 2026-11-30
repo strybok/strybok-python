@@ -151,7 +151,11 @@ class ParameterLinks(TypedDict, total=False):
     firebase: bool
     routePatterns: List[str]
     payloadKeys: List[str]
+    # Webhooks name these links by SHA-256 hashes of the route and payload values.
+    secretRoutes: bool
     webUrl: Optional[str]
+    # Phones without the app that go to webUrl like desktops: "ios", "android" or both.
+    webOnPhones: List[Literal["ios", "android"]]
     webDomains: List[str]
     destinationPatterns: List[str]
     previewFromUrl: bool

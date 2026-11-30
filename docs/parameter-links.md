@@ -33,7 +33,7 @@ open costs are in decision 0033.
 | Payload         | Only the query parameters you list as **payload keys** (up to 20), the first value of each, as text, 1–256 characters without control characters, at most 4 KB together. Long links take them from the query of `link`                                          |
 | Campaign values | The five `utm_*` parameters of the URL, as for every link                                                                                                                                                                                                       |
 | Preview         | Your app's name, unless you allow **previews from the URL** (below), which only your custom domains read                                                                                                                                                        |
-| Where it goes   | Phones without the app: your store pages, country rules and default fallback, as for every link. Desktops: your **web page** (below), else your default fallback                                                                                                |
+| Where it goes   | Phones without the app: your store pages, country rules and default fallback, as for every link — or your **web page**, for the phones you choose (below). Desktops: your **web page**, else your default fallback                                              |
 
 A link you created always wins: when `/promo` is the slug of one of your links, a tap on
 `https://go.example.com/promo` opens that link, whatever the routes say. Browsers' own requests —
@@ -49,21 +49,62 @@ the other hostname, with the route and only the values the link was read with (p
 long link's parameters that were used) and valid `utm_*` values — never a parameter that was
 refused, and never preview values, which the other hostname does not read.
 
-### The web page for desktop visitors
+### The web page
 
 `https://example.com{path}` (or `https://example.com/app{path}`): `{path}` once, at the end. It
 becomes the route, followed by the payload as the query string:
 `https://go.example.com/product/42?id=7&utm_source=mail` sends a desktop to
 `https://example.com/product/42?id=7`. Campaign values are added only with "Pass campaign
 parameters" on, as for every link. The result must stay on that host and under that prefix, or
-the desktop gets your default fallback.
+the visitor gets your default fallback.
+
+**Desktops** always go there. **Phones without the app** go there too when you choose so —
+iPhone and iPad, Android, each on its own (`webOnPhones`, decision
+0049) — instead of your store page or default
+fallback. That is the choice for links whose page works on the web for people who will not
+install the app, such as a gallery: `https://go.example.com/g/<token>` opens the app on a phone
+that has it and `https://example.com/g/<token>` on every other device. A phone reaches it only
+when the app did not open: it is not installed, or the browser kept the link (an in-app browser, a
+typed address); in an in-app browser the landing page's button leads there, and on Android its
+"Open in the app" falls back to it. Like the desktop page, it comes before your app's routing
+rules and country rules. Phones you leave out keep your store pages, country rules and default
+fallback, and only they can get a deferred-link code: a visitor sent to the web page is never sent
+to a store.
+
+### Routes that carry secrets
+
+When a route or a payload value is a secret — a gallery's access token in `/g/<token>`, a
+one-time code — switch on **Routes and payload values are secret** (`secretRoutes`, decision
+0050). Your app (`resolve`) and your web page still get the
+route and the payload, as they must. What Strybok sends or keeps changes:
+
+- **Webhooks** name these links by hashes only: `url` is `null`, and `parameterLink` has
+  `routePathSha256` and `payloadSha256` instead of `routePath` and `payload`
+  ([webhooks](./webhooks.md#linkclicked)). Hash your own tokens the same way to match them.
+- **Abuse reports** of such a link keep `https://<host>/#route-sha256=<hash>` instead of its
+  address; an operator who needs to know which link it was asks you.
+- **No deferred links** for these links (decision
+  0051): an Android visitor sent to the store gets
+  no click id and an iPhone visitor no copy page, so nothing of the route waits on our side for an
+  install, not even sealed. Links you create keep their deferred links.
+- **Always, with or without the setting:** the service's log lines never name a link's path,
+  analytics never keep a route, and the click record of a deferred link keeps the route sealed
+  with a key that only its single-use click id gives — Strybok stores the hash of that id, not the
+  id, so it cannot read the route back; only the app that presents the id can.
+
+A hash protects only what cannot be guessed: a random token, not a short number. SDK versions
+from iOS, Android and Kotlin Multiplatform 0.7.0 and the other SDKs 0.6.0 send `resolve` the link
+in a request body; earlier ones put it in the query string of the request URL. Cloudflare, which
+runs the service, processes every request's URL, and its security analytics keep a sample of
+requests, with their paths, for 31 days: a token in a link's path can be in that sample.
 
 ### No open redirect
 
 A link never sends anyone to a place you did not configure. The scheme, host and path of every
 destination are yours; the URL supplies at most a route you allowed and values you listed. The
-only URLs a request may name as destinations are Firebase's `afl`, `ifl`, `ofl` (and, on a
-desktop, `link`), and only when they match one of your **destination patterns** — such as
+only URLs a request may name as destinations are Firebase's `afl`, `ifl`, `ofl` (and `link`,
+on a desktop or a phone you send to the web page), and only when they match one of your
+**destination patterns** — such as
 `https://example.com/**`; a pattern ending in `?*` also allows a query string. The operators'
 blocklist and, where switched on, Google Web Risk apply as to every destination
 (decision 0021).
@@ -109,7 +150,8 @@ At the root path, with `link`:
 | `d`                    | Ignored: use **Test this link** instead of Firebase's debug flowchart                                                           |
 
 Desktops go to `ofl`, else to `link` itself when a destination pattern allows it, as Firebase
-did, else to your web page. Long links work on every host of your app; an old Firebase domain with
+did, else to your web page. Phones go to their own `ifl` or `afl` when a pattern allows it, else
+— only the phones you send to the web page — to `link` or your web page the same way. Long links work on every host of your app; an old Firebase domain with
 a path prefix (`example.com/links`) cannot be moved, because custom domains are whole host names.
 
 ## In your app
@@ -145,8 +187,14 @@ Until your app uses such a version, handle these URLs in your own deep-link code
 the path and the payload the query — or ask the API with the whole URL:
 
 ```http
-GET /v1/public/resolve?url=https%3A%2F%2Fgo.example.com%2Fproduct%2F42%3Fid%3D7
+POST /v1/public/resolve
+Content-Type: application/json
+
+{"url": "https://go.example.com/product/42?id=7"}
 ```
+
+The link goes in the body, not in a query string (`GET /v1/public/resolve?url=…` answers the
+same): a URL reaches the logs of proxies and platforms, a body does not.
 
 ```json
 {
