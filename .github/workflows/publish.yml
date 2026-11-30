@@ -1,0 +1,69 @@
+# Publishes the package `strybok` to PyPI with trusted publishing (OIDC): no API token is stored.
+# PyPI trusts exactly this workflow file in this repository, in the environment `pypi` (on
+# pypi.org: the project's Publishing settings, or a pending publisher before the first release).
+#
+# Release: bump __version__ in src/strybok/_version.py and add a CHANGELOG entry in the Strybok
+# monorepo, sync this repository, then push a tag `v<version>`.
+name: Publish to PyPI
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.9', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install pytest mypy
+      - run: python -m pytest
+      # mypy releases after 1.19 no longer check for Python 3.9, the version pyproject.toml names.
+      - if: matrix.python == '3.9'
+        run: python -m mypy
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/strybok/_version.py)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+      - run: python -m pip install build
+      - run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write # lets PyPI verify that the run comes from this repository
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "strybok"
+dynamic = ["version"]
+description = "Server-side SDK for the Strybok management API: apps, links, tags, webhook endpoints and the plan, with typed errors and safe retries. Standard library only."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Strybok", email = "hello@strybok.com" }]
+keywords = ["deep-links", "universal-links", "app-links", "short-links", "strybok", "api-client"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://strybok.com"
+Source = "https://github.com/strybok/strybok-python"
+Issues = "https://github.com/strybok/strybok-python/issues"
+Changelog = "https://github.com/strybok/strybok-python/blob/HEAD/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/strybok/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/strybok"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/strybok", "tests", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# Tests compare typed answers with plain dict literals.
+module = [
+  "test_client",
+  "test_errors",
+  "test_path_links",
+  "test_retries",
+  "test_urllib_transport",
+  "test_webhooks",
+]
+disable_error_code = ["comparison-overlap"]
